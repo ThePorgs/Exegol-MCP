@@ -21,7 +21,7 @@ import anyio
 import pytest
 from exegol.exceptions.ExegolExceptions import ObjectNotFound
 
-from exegol_mcp.adapter import real
+from exegol_mcp.adapter import license_session, real
 from exegol_mcp.adapter.real import RealExegolAdapter
 from tests.test_real_adapter import _Container, _image
 
@@ -105,6 +105,13 @@ class _RacyDocker:
 def racy_docker(monkeypatch: pytest.MonkeyPatch) -> _RacyDocker:
     fake = _RacyDocker()
     monkeypatch.setattr(real, "DockerUtils", lambda: fake)
+
+    # These tests never build a real SessionHandler, which would read the real Exegol datastore;
+    # tests/test_license_session.py covers the renewal.
+    async def no_renewal() -> None:
+        return None
+
+    monkeypatch.setattr(license_session, "renew_session_handler", no_renewal)
     return fake
 
 

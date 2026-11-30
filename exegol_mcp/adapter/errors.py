@@ -13,6 +13,10 @@ class PatchPointError(RuntimeError):
     """An Exegol SDK internal that exegol-mcp relies on is missing or was renamed"""
 
 
+class PullRefusedError(RuntimeError):
+    """An image pull was refused for a reason exegol-mcp names (license session, license tier, registry reachability)"""
+
+
 class ContainerNameConflictError(Exception):
     """Docker refused exegol-mcp's own create because the container name is taken (HTTP 409, WR-03).
 

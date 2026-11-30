@@ -35,7 +35,7 @@ from pathlib import Path
 
 from mcp import StdioServerParameters
 
-from exegol_mcp.adapter.port import ConfigStatus
+from exegol_mcp.adapter.port import ConfigStatus, LicenseStatus
 from exegol_mcp.models.container import ContainerInfo
 from tests.fakes import FakeExegolAdapter
 
@@ -88,6 +88,9 @@ class _LauncherProbe:
 
     def validate_profiles(self, names) -> list[str]:
         return []
+
+    def license_status(self) -> LicenseStatus:
+        return LicenseStatus()
 
     def is_eula_accepted(self) -> bool:
         return True

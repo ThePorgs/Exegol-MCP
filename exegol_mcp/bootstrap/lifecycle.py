@@ -13,6 +13,7 @@ in-container orphans at startup and shutdown and supervises background-job reade
 container at shutdown or startup: cleanup is always an explicit remove_container / cleanup_containers call (D-14).
 """
 
+import dataclasses
 from pathlib import Path
 from typing import Literal
 
@@ -27,6 +28,7 @@ from exegol_mcp.adapter.port import (
     HostProbe,
     JobHandle,
     JobRead,
+    LicenseStatus,
     RemovalOutcome,
 )
 from exegol_mcp.adapter.sudo import invoking_user_home
@@ -81,16 +83,26 @@ class ServerContext:
 
     # --- ServerInfoSource (D-13) ---
     async def version_report(self) -> VersionReport:
-        """Report versions, a live Docker status and the current update notice.
+        """Report versions, a live Docker status, the local license state and the current update notice.
 
         Re-pings Docker so a daemon that went down after startup shows up here (this is the tool an agent calls to
-        diagnose a failure); falls back to the startup status if the ping cannot run.
+        diagnose a failure); falls back to the startup status if the ping cannot run. The license state is read from
+        the local datastore (no network, no reload); when it cannot be read, its fields are unknown.
         """
         try:
             docker_status = await run_blocking(self._probe.ping_docker)
         except Exception:  # noqa: BLE001  # server_info must never fail; report the daemon as down
             docker_status = f"unreachable (last seen: {self._startup_docker_status})"
-        return server_info_report(self._versions, docker_status, self._update_checker.notice)
+        try:
+            license_status = await run_blocking(self._probe.license_status)
+        except Exception:  # noqa: BLE001  # server_info must never fail; the license state is then unknown
+            license_status = LicenseStatus()
+        return dataclasses.replace(
+            server_info_report(self._versions, docker_status, self._update_checker.notice),
+            license_tier=license_status.tier,
+            license_session_valid=license_status.session_valid,
+            license_offline_days_left=license_status.offline_days_left,
+        )
 
     # --- ReadinessDiagnoser (D-08) ---
     async def diagnose(self) -> str | None:

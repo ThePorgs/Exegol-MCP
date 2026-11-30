@@ -6,8 +6,10 @@ profiles agents may use (profiles.allowed).
 
 Exegol restricts container profiles to Pro, Team and Enterprise licences, and that gate lives in ExegolManager,
 which exegol-mcp bypasses. So this module checks SessionHandler().pro_feature_access() itself, at startup and on
-every create-time load, and loads no profile without it. It reads only the session SessionHandler fast-loads from
-the local datastore and never reloads it: a reload may contact the network and show interactive licence messages.
+every create-time load, and loads no profile without it. It reads only the session of the SessionHandler singleton
+and never reloads it: a reload may contact the network and show interactive licence messages. Before each licensed
+image pull, adapter/license_session.py installs a singleton rebuilt from the datastore and reloaded through the SDK,
+so this gate reads the session as of the last licensed pull or startup.
 
 Exegol never raises on a missing or invalid profile: it logs an error and returns None. To name the reason, a
 temporary handler on the Exegol logger collects the ERROR records the calling thread emits during the load and the
@@ -22,7 +24,8 @@ reported as children-mounted entries (WR-14): Docker maps the device nodes under
 containing or equal to one is refused. A leading ~ expands through Exegol's own SudoInfo.expandUser (IN-12), and each
 path carries the host paths Docker walks to bind it (CR-02).
 
-This is the only module that imports exegol.profile.ContainerProfileManager or exegol.utils.SessionHandler.
+This is the only module that imports exegol.profile.ContainerProfileManager; it and adapter/license_session.py are the
+only importers of exegol.utils.SessionHandler.
 Every function here is synchronous and blocking (file reads, sqlite): call it through run_blocking().
 """
 
@@ -94,7 +97,9 @@ def _has_pro_access() -> bool:
     """Whether the cached Exegol licence session grants profiles (Pitfall 7).
 
     SessionHandler only fast-loads the session from the local datastore when it is built; this never calls
-    reload_session(), which may contact the network and show interactive licence messages (Open Question 3).
+    reload_session(), which may contact the network and show interactive licence messages (Open Question 3). Before
+    each licensed image pull, adapter/license_session.py installs a singleton rebuilt from the datastore and
+    reloaded through the SDK, so this reads the session as of the last licensed pull or startup.
     """
     return bool(SessionHandler().pro_feature_access())
 

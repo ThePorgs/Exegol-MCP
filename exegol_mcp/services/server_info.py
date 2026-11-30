@@ -24,6 +24,9 @@ class VersionReport:
     docker_status: str
     config_dirs: list[str] = field(default_factory=list)
     update_notice: str | None = None
+    license_tier: str | None = None
+    license_session_valid: bool | None = None
+    license_offline_days_left: int | None = None
 
 
 @runtime_checkable
@@ -85,7 +88,8 @@ async def server_info(source: ServerInfoSource) -> ServerInfo:
         source: Where the versions, Docker status, config dirs and update notice come from.
 
     Returns:
-        The server information, with the compatibility state derived from the library and wrapper versions.
+        The server information, with the compatibility state derived from the library and wrapper versions and the
+        local Exegol license state.
     """
     report = await source.version_report()
     return ServerInfo(
@@ -96,4 +100,7 @@ async def server_info(source: ServerInfoSource) -> ServerInfo:
         config_dirs=list(report.config_dirs),
         compatibility_state=compatibility_state(report.exegol_library_version, report.exegol_wrapper_version),
         update_notice=report.update_notice,
+        license_tier=report.license_tier,
+        license_session_valid=report.license_session_valid,
+        license_offline_days_left=report.license_offline_days_left,
     )

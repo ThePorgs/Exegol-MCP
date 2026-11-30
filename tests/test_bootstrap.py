@@ -22,7 +22,7 @@ from rich.console import Console
 
 from exegol_mcp import __version__
 from exegol_mcp.adapter import mount_paths, selfcheck
-from exegol_mcp.adapter.port import ConfigStatus, ExegolMountDir, HostProbe
+from exegol_mcp.adapter.port import ConfigStatus, ExegolMountDir, HostProbe, LicenseStatus
 from exegol_mcp.bootstrap import eula, logging_setup, readiness, secret_store, versions
 from exegol_mcp.bootstrap.cli import parse_args
 
@@ -43,8 +43,14 @@ class FakeHostProbe:
         profile_problems: list[str] | None = None,
         mount_dirs: list[ExegolMountDir] | None = None,
         mount_error: Exception | None = None,
+        license: LicenseStatus | None = None,
+        license_error: Exception | None = None,
     ) -> None:
         self.eula_accepted = eula_accepted
+        self.license = license
+        self.license_error = license_error
+        # Not in self.calls: tests assert the readiness call order exactly, and the license is read by server_info.
+        self.license_reads = 0
         self.mount_dirs = list(mount_dirs or [])
         self.mount_error = mount_error
         self.mount_profiles: list[list[str]] = []
@@ -82,6 +88,12 @@ class FakeHostProbe:
 
     def exegol_config_dir(self) -> str:
         return "/home/user/.exegol"
+
+    def license_status(self) -> LicenseStatus:
+        self.license_reads += 1
+        if self.license_error is not None:
+            raise self.license_error
+        return self.license if self.license is not None else LicenseStatus()
 
     def validate_profiles(self, names) -> list[str]:
         self.calls.append("profiles")
@@ -1261,6 +1273,54 @@ async def test_assembly_both_protocol_eras_list_and_call_tools(mode: str) -> Non
         result = await client.call_tool("list_containers", {})
         listed = result.structured_content["result"]
         assert [c["name"] for c in listed] == ["exegol-lab", "exegol-lab2"]
+
+
+async def test_assembly_version_report_carries_the_license_state_from_the_probe() -> None:
+    probe = FakeHostProbe(license=LicenseStatus("Professional", False, 4))
+
+    report = await _context(probe=probe).version_report()
+
+    assert (report.license_tier, report.license_session_valid, report.license_offline_days_left) == (
+        "Professional",
+        False,
+        4,
+    )
+    assert probe.license_reads == 1
+
+
+async def test_assembly_a_failing_license_read_is_null_and_server_info_still_answers() -> None:
+    from exegol_mcp.services import server_info as server_info_service
+
+    context = _context(probe=FakeHostProbe(license_error=RuntimeError("datastore locked")))
+
+    info = await server_info_service.server_info(context)
+
+    assert (info.license_tier, info.license_session_valid, info.license_offline_days_left) == (None, None, None)
+    assert "reachable" in info.docker_status
+
+
+async def test_assembly_server_info_returns_the_license_fields_with_described_schema_properties() -> None:
+    probe = FakeHostProbe(license=LicenseStatus("Professional", False, 0))
+    async with Client(build_server(None, _context(probe=probe))) as client:
+        tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+        result = await client.call_tool("server_info", {})
+
+    info = result.structured_content
+    assert (info["license_tier"], info["license_session_valid"], info["license_offline_days_left"]) == (
+        "Professional",
+        False,
+        0,
+    )
+    properties = tools["server_info"].output_schema["properties"]
+    for name in ("license_tier", "license_session_valid", "license_offline_days_left"):
+        assert properties[name]["description"], name
+
+
+def test_assembly_the_fake_probes_still_satisfy_the_host_probe_protocol() -> None:
+    from exegol_mcp.adapter.host import RealHostProbe
+
+    assert isinstance(FakeHostProbe(), HostProbe)
+    assert isinstance(RealHostProbe(), HostProbe)
 
 
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])

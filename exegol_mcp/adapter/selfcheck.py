@@ -174,6 +174,13 @@ _CALLABLE_POINTS: tuple[tuple[str, str], ...] = (
     ("exegol.profile.ContainerProfileManager", "ContainerProfileManager.get_profile"),
     ("exegol.profile.ProfileApplication", "apply_profile"),
     ("exegol.utils.SessionHandler", "SessionHandler.pro_feature_access"),
+    # License session (license_session.py): the SDK calls the licensed-pull path makes or shadows, and the reads
+    # server_info makes
+    ("exegol.utils.SessionHandler", "SessionHandler.get_registry_auth"),
+    ("exegol.utils.SessionHandler", "SessionHandler.reload_session"),
+    ("exegol.utils.SessionHandler", "SessionHandler.get_license_type"),
+    ("exegol.utils.SessionHandler", "SessionHandler._SessionHandler__is_online_session_valid"),
+    ("exegol.utils.SessionHandler", "SessionHandler._SessionHandler__session_parsing"),
 )
 
 # Non-callable attributes the headless setup reads or replaces.
@@ -198,6 +205,9 @@ _ATTRIBUTE_POINTS: tuple[tuple[str, str], ...] = (
     ("exegol.config.ConstantConfig", "ConstantConfig.sentinel_context_path_obj"),
     ("exegol.config.EnvInfo", "EnvInfo.is_windows_shell"),
     ("exegol.config.EnvInfo", "EnvInfo.is_mac_shell"),
+    # The cross-process refresh lock path license_session's outcome check reads to name a held lock; a class
+    # attribute, so assert_patch_points can resolve it.
+    ("exegol.utils.SessionHandler", "SessionHandler._SessionHandler__SESSION_LOCK"),
 )
 
 # Names only the `version -vvv` debug section reads (adapter/diagnostics.py, D-09). The server never uses them, so a

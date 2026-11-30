@@ -116,7 +116,7 @@ _TOOLS_WITH_OUTPUT_SCHEMA = {"exec_command", "read_file", "list_directory", "cle
 
 # Model modules whose classes become tool or resource schemas (pydantic publishes a class docstring as the schema
 # description and each Field(description=...) as a property description).
-_SCHEMA_MODEL_MODULES = ["exec", "job", "catalog", "files", "lifecycle"]
+_SCHEMA_MODEL_MODULES = ["exec", "job", "catalog", "files", "lifecycle", "server_info"]
 
 
 async def test_tool_output_schemas_have_no_planning_ids() -> None:

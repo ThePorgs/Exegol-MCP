@@ -22,8 +22,9 @@ from exegol.utils.GuiUtils import GuiUtils
 from exegol.utils.LocalDatastore import LocalDatastore
 
 from exegol_mcp.adapter import sudo
+from exegol_mcp.adapter.license_session import read_license_status
 from exegol_mcp.adapter.mount_paths import mount_dir
-from exegol_mcp.adapter.port import ConfigStatus, ExegolMountDir
+from exegol_mcp.adapter.port import ConfigStatus, ExegolMountDir, LicenseStatus
 from exegol_mcp.adapter.profiles import profile_mount_dirs, profile_problems
 from exegol_mcp.adapter.selfcheck import _broken, assert_patch_points
 from exegol_mcp.bootstrap import secret_store
@@ -423,6 +424,10 @@ class RealHostProbe:
     def exegol_config_dir(self) -> str:
         """The Exegol config directory, resolved by the library for the invoking user (sudo-aware)."""
         return str(ConstantConfig.exegol_config_path)
+
+    def license_status(self) -> LicenseStatus:
+        """The local Exegol license state for server_info: no network, no reload, no secret (license_session)."""
+        return read_license_status()
 
     def is_eula_accepted(self) -> bool:
         """Read the EULA flag from the sqlite datastore shared with the Exegol wrapper."""

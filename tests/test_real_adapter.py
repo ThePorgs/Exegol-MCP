@@ -13,7 +13,7 @@ import pytest
 from exegol.exceptions.ExegolExceptions import ObjectNotFound
 from mcp import Client
 
-from exegol_mcp.adapter import real
+from exegol_mcp.adapter import license_session, real
 from exegol_mcp.adapter.port import (
     IMAGE_NOT_DOWNLOADED_MESSAGE,
     IMAGE_UP_TO_DATE_MESSAGE,
@@ -147,6 +147,13 @@ def docker(monkeypatch: pytest.MonkeyPatch) -> _FakeDocker:
         images=[_image("free", installed=False), _image("full", installed=False)],
     )
     monkeypatch.setattr(real, "DockerUtils", lambda: fake)
+
+    # These tests never build a real SessionHandler, which would read the real Exegol datastore;
+    # tests/test_license_session.py covers the renewal.
+    async def no_renewal() -> None:
+        return None
+
+    monkeypatch.setattr(license_session, "renew_session_handler", no_renewal)
     return fake
 
 

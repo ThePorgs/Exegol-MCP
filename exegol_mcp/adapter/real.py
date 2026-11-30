@@ -32,6 +32,10 @@ exegol exceptions are translated here and never leave the adapter: an unknown co
 ValueError, a container in the wrong state raises RuntimeError. The SDK's critical errors already surface as
 RuntimeError once patch_exegol_sdk() has run. An image that is already installed and up to date is not pulled.
 A download exegol reports as failed raises RuntimeError.
+
+License rule: every registry pull of a licensed image first rebuilds the SDK's SessionHandler singleton from the current
+datastore and renews its session through the SDK's own reload_session(), and the SDK's get_registry_auth then runs
+serialized (adapter/license_session.py). A free image does no license work.
 """
 
 import os
@@ -42,6 +46,7 @@ import anyio
 from exegol.exceptions.ExegolExceptions import ObjectNotFound
 from exegol.utils.DockerUtils import DockerUtils
 
+from exegol_mcp.adapter import license_session, sdk_headless
 from exegol_mcp.adapter.exec import (
     exec_demuxed,
     kill_tagged_job,
@@ -269,6 +274,10 @@ class RealExegolAdapter:
     async def download_image(self, name: str, version: str, progress: ProgressCallback | None) -> bool:
         """Download or update an image, reporting layer progress to the callable. Return True once installed."""
         image_tag = name if version == "latest" else f"{name}-{version}"
+        # 0. One transient connection error must not block every later pull: the SDK sets the registry offline flag
+        # for the rest of the process. A registry that is still unreachable sets it again during this call, and the
+        # pull's refusal is then mapped (license_session).
+        sdk_headless.clear_offline_mode()
         # 1. Resolve the image from the registry and local lists (on the loop: listImages, console lock), as one
         # locked cache section.
         async with _sdk_cache_lock:
@@ -294,7 +303,9 @@ class RealExegolAdapter:
         # bound here, for this request only.
         current = request_ctx.get()
         with bind_request(RequestState(request_id=current.request_id if current else None, progress=progress)):
-            installed = await docker.downloadImage(image, install_mode=not image.isInstall())
+            installed = await license_session.licensed_pull(
+                image, lambda: docker.downloadImage(image, install_mode=not image.isInstall())
+            )
         if not installed:
             # After the up-to-date check, a False from exegol means the pull was refused or failed (UNKNOWN_STATUS,
             # a registry HTTP 500 such as an unauthorized license, or a custom image). exegol already logged the
@@ -316,7 +327,7 @@ class RealExegolAdapter:
                 await run_blocking(docker.createLocalLastestImageTag, image)
         elif image.hasVersionTag():
             # A latest install also pulls its version-specific tag.
-            result = await docker.downloadVersionTag(image)
+            result = await license_session.licensed_pull(image, lambda: docker.downloadVersionTag(image))
             if isinstance(result, str):
                 raise RuntimeError(f"Error while downloading the version tag of '{image_tag}': {result}")
         return True

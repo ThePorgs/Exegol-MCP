@@ -33,6 +33,57 @@ IMAGE_NOT_DOWNLOADED_MESSAGE = (
     "the exegol-mcp server log on stderr. Check the image with list_images (scope \"all\") and try again later."
 )
 
+# The pull refusals exegol-mcp can name. Each is fixed text that states the cause and the remedy: the Exegol SDK's own
+# critical and prompt texts only select which one applies (adapter/license_session.py) and are never copied here
+# (T-01-35). None names an image tag, the refresh token or the session.
+
+# Another Exegol process holds the cross-process refresh lock.
+LICENSE_REFRESH_LOCKED_MESSAGE = (
+    "The image was not downloaded: another Exegol process (the exegol wrapper or another exegol-mcp server) is "
+    "renewing this host's Exegol license session right now. Retry in a minute. If it keeps failing, close the other "
+    "Exegol processes or run `exegol info` in a terminal to renew the session, then retry."
+)
+
+# The session expired and the Exegol license servers did not renew it; {grace} is LICENSE_GRACE_REMAINING,
+# LICENSE_GRACE_ENDED or "".
+LICENSE_SESSION_NOT_RENEWED_MESSAGE = (
+    "The image was not downloaded: this host's Exegol license session could not be renewed (the Exegol license "
+    "servers may be unreachable).{grace} Check the network connection, or run `exegol info` in a terminal to renew "
+    "the session, then retry."
+)
+LICENSE_GRACE_REMAINING = (
+    " The license keeps working offline for {days} more day(s), but downloads need a renewed session."
+)
+LICENSE_GRACE_ENDED = (
+    " Its offline grace period has ended, so licensed images stay unavailable until the session is renewed."
+)
+
+# The image is licensed and this host's license does not cover it (or there is none).
+LICENSE_REQUIRED_MESSAGE = (
+    "The image was not downloaded: it needs an Exegol Pro, Team or Enterprise license that covers it, and this host's "
+    "license does not. Choose an image the license covers (list_images with scope \"all\" shows each image's "
+    "license), or activate a license with `exegol activate` in a terminal, then retry."
+)
+
+# Exegol runs from an offline license key, which cannot download from the official registry.
+LICENSE_OFFLINE_LICENSE_MESSAGE = (
+    "The image was not downloaded: Exegol runs from an offline license key on this host, which cannot download from "
+    "the official registry. Connect the host to the Internet and run `exegol info` in a terminal to load an online "
+    "license session, then retry."
+)
+
+# Exegol asked the user to acknowledge a license message; the headless server never answers a prompt.
+LICENSE_ACKNOWLEDGE_MESSAGE = (
+    "The image was not downloaded: Exegol wants the user to acknowledge a license message first (the license expired "
+    "or was revoked), and exegol-mcp never answers an interactive prompt. Ask the user to run `exegol info` in a "
+    "terminal and follow what it says, then retry."
+)
+
+# The registry (or the registry token endpoint) cannot be reached; not a license problem.
+REGISTRY_UNREACHABLE_MESSAGE = (
+    "The image was not downloaded: the Exegol registry could not be reached. Check the network connection and retry."
+)
+
 # Docker labels stamped on every container exegol-mcp creates (D-09), so it recognizes its own containers later,
 # even after a crash or restart (LIFE-06). ONE-WAY: they sit on live containers and every later version reads them,
 # so renaming them strands existing containers unless the old keys stay as aliases. They live in Exegol's own
@@ -275,7 +326,8 @@ class ExegolPort(Protocol):
         installed and up to date. An image that already is installed and up to date is not pulled: report
         IMAGE_UP_TO_DATE_MESSAGE as the last progress and return True.
         A pull Exegol refuses or fails raises RuntimeError (IMAGE_NOT_DOWNLOADED_MESSAGE); the result is never
-        False."""
+        False. A refusal exegol-mcp can name raises RuntimeError carrying one of the LICENSE_*_MESSAGE texts or
+        REGISTRY_UNREACHABLE_MESSAGE."""
         ...
 
     async def exec_command(self, name: str, command: str) -> ExecResult:
@@ -407,6 +459,18 @@ class ConfigStatus:
 
 
 @dataclass(frozen=True)
+class LicenseStatus:
+    """What the local Exegol license session states: its tier, its validity and the offline grace days left.
+
+    Never the refresh token or the session itself. A field is None when it is unknown or does not apply.
+    """
+
+    tier: str | None = None
+    session_valid: bool | None = None
+    offline_days_left: int | None = None
+
+
+@dataclass(frozen=True)
 class ExegolMountDir:
     """A host directory Exegol bind-mounts into containers (read-write, or read-only), reads its mount settings from,
     exegol-mcp reads its own config from, or exegol-mcp and Exegol run code from (WR-10, CR-03)"""
@@ -474,6 +538,14 @@ class HostProbe(Protocol):
 
     def exegol_config_dir(self) -> str:
         """Return the Exegol config directory the bundled library uses."""
+        ...
+
+    def license_status(self) -> LicenseStatus:
+        """Return what the local Exegol license session states, for server_info.
+
+        Read from the local datastore with no network call, no session reload or refresh, no prompt, and nothing
+        secret returned. It may block, so call it through run_blocking().
+        """
         ...
 
     def is_eula_accepted(self) -> bool:

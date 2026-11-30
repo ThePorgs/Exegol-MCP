@@ -171,6 +171,18 @@ class ParametersMocked:
         self._apply_defaults()
 
 
+def clear_offline_mode() -> None:
+    """Reset the registry offline flag to the headless default (False).
+
+    WebRegistryUtils sets ParametersManager().offline_mode for the rest of the process after one connection error.
+    exegol-mcp has no offline option of its own, so the flag is only ever that runtime write-back, and clearing it lets
+    one transient error stop blocking every later pull. Before patch_exegol_sdk() there is no flag, and this does
+    nothing.
+    """
+    if _parameters is not None:
+        _parameters.set_parameter("offline_mode", _HEADLESS_VALUES["offline_mode"])
+
+
 # Margin (seconds) kept between the end of the SDK's startup-status wait and the enclosing service deadline, so
 # the real adapter can still read the container's running state before the deadline fires (D-18). Floored at 0.
 _DEADLINE_MARGIN_S = 2.0

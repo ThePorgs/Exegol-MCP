@@ -42,7 +42,9 @@ async def download_image(
 
     IMPORTANT: Downloads are large and can take many minutes. Progress is reported to clients that ask for it.
     An image that is already installed and up to date is not downloaded again: the call returns true at once.
-    A download that Exegol refuses or that fails is an error, never false.
+    A download that Exegol refuses or that fails is an error, never false. When the Exegol license or the registry
+    blocks a download, the error names the cause and what the user can do (often: run `exegol info` in a terminal),
+    then retry.
     The nightly and free images only exist as version "latest". Pro images can install a specific older version.
 
     RELATED TOOLS:
